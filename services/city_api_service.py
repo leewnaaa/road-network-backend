@@ -98,7 +98,7 @@ class CityApiService:
                 return CityFeedItemOut(
                     **out.model_dump(), position=position, batch=batch, batch_size=batch_size, feed_id=feed_id,
                 )
-            await feed.move(feed_id, +1)
+            await feed.next(feed_id)
         raise HTTPException(404, "Опубликованных услуг пока нет")
 
     async def get_draft(self, user_id: int) -> CityOut:

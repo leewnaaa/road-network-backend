@@ -111,24 +111,7 @@ async def feed_next(
     feed: FeedService = Depends(get_feed_service),
     service: CityApiService = Depends(get_service),
 ):
-    await feed.move(feed_id, +1)
-    return await service.get_feed_item(feed, feed_id, user_id)
-
-
-@router.post(
-    "/feed/prev",
-    response_model=CityFeedItemOut,
-    summary="Лента из Redis: предыдущая карточка",
-    description=FEED_DESCRIPTION + " На первой карточке подборки остаётся на ней.",
-    responses=R404,
-)
-async def feed_prev(
-    feed_id: str = Depends(_feed_id),
-    user_id: int | None = Depends(get_optional_user_id),
-    feed: FeedService = Depends(get_feed_service),
-    service: CityApiService = Depends(get_service),
-):
-    await feed.move(feed_id, -1)
+    await feed.next(feed_id)
     return await service.get_feed_item(feed, feed_id, user_id)
 
 

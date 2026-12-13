@@ -78,12 +78,12 @@ class FeedService:
         await self._touch(feed_id)
         return int(city_id), position, int(meta["batch"]), await self.redis.llen(list_key)
 
-    async def move(self, feed_id: str, step: int) -> None:
-        """step = +1 — следующая карточка (после последней — новая сотня), -1 — предыдущая."""
+    async def next(self, feed_id: str) -> None:
+        """Следующая карточка; после последней (100-й) формируется новая сотня."""
         await self.ensure(feed_id)
         list_key, meta_key, _ = self._keys(feed_id)
-        position = int(await self.redis.hget(meta_key, "position") or 1) + step
+        position = int(await self.redis.hget(meta_key, "position") or 1) + 1
         if position > await self.redis.llen(list_key):
             await self._new_batch(feed_id)
             return
-        await self.redis.hset(meta_key, "position", max(position, 1))
+        await self.redis.hset(meta_key, "position", position)
