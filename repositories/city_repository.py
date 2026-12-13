@@ -1,4 +1,4 @@
-from sqlalchemy import select, text, or_, and_
+from sqlalchemy import select, text, or_, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.city import City
@@ -14,13 +14,20 @@ class CityRepository:
         return result.scalar_one_or_none()
 
     async def get_published_filtered(
-        self, lat_max: float | None = None
-    ) -> list[City]:
+        self, lat_max: float | None = None, limit: int = 12, offset: int = 0
+    ) -> tuple[list[City], int]:
+        """Одна страница опубликованных городов и общее число найденных (total)."""
         stmt = select(City).where(City.status == "published")
         if lat_max is not None:
             stmt = stmt.where(City.lat <= lat_max)
-        result = await self.db.execute(stmt.order_by(City.name))
-        return result.scalars().all()
+
+        # total считается по тому же фильтру, но без limit/offset
+        total = await self.db.scalar(select(func.count()).select_from(stmt.subquery()))
+
+        result = await self.db.execute(
+            stmt.order_by(City.name, City.id).offset(offset).limit(limit)
+        )
+        return list(result.scalars().all()), total or 0
 
     async def get_draft(self, user_id: int) -> City | None:
         result = await self.db.execute(

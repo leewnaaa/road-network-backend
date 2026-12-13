@@ -38,6 +38,22 @@ REDIS_PORT=6379
 SESSION_TTL_SECONDS=86400
 ```
 
+## Доп. задание: пагинация и 100 000 услуг
+
+```bash
+pip install -r requirements.txt          # добавлены Faker и redis
+python -m scripts.seed_cities            # +100 000 городов от пользователя seed_bot
+python -m scripts.seed_cities --clear    # удалить сгенерированные города
+```
+
+`GET /api/cities?lat_max=55&page=2&limit=12` возвращает одну страницу и общее число найденных:
+
+```json
+{ "total": 94922, "page": 2, "limit": 12, "data": [ ... ] }
+```
+
+`page` — с 1, `limit` — от 1 до 100 (больше нельзя: ограничение количества в методе бэкенда).
+
 ## Архитектура
 
 Слои: **router** (HTTP, проверка прав) → **service** (бизнес-логика) → **repository** (запросы к БД через ORM) → **model** (таблица). Redis и MinIO подключаются через отдельные клиенты.

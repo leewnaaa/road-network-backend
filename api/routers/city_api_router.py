@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.current_user import get_current_user_id, get_optional_user_id
 from db.session import get_db
 from schemas.city import (
-    CityCardOut, CityFeedOut, CityOut, CityPublishIn, LikeIn, LikeOut,
+    CityCardOut, CityFeedOut, CityOut, CityPageOut, CityPublishIn, LikeIn, LikeOut,
 )
 from schemas.common import ErrorOut
 from services.city_api_service import CityApiService
@@ -25,19 +25,23 @@ def get_service(db: AsyncSession = Depends(get_db)) -> CityApiService:
 
 @router.get(
     "",
-    response_model=list[CityCardOut],
-    summary="Список опубликованных с фильтрацией",
+    response_model=CityPageOut,
+    summary="Список опубликованных с фильтрацией и пагинацией",
     description=(
-        "Публичный метод. Возвращает опубликованные услуги (города), отсортированные по названию. "
-        "`lat_max` — широта не больше заданной. Для гостя `is_mine` всегда 0."
+        "Публичный метод. Возвращает одну страницу опубликованных услуг (городов), "
+        "отсортированных по названию, и общее число найденных `total`. "
+        "`lat_max` — широта не больше заданной; `page` — номер страницы с 1; "
+        "`limit` — карточек на странице (1–100). Для гостя `is_mine` всегда 0."
     ),
 )
 async def list_cities(
     lat_max: float | None = Query(None, description="Максимальная широта", examples=[55.0]),
+    page: int = Query(1, ge=1, description="Номер страницы, с 1", examples=[1]),
+    limit: int = Query(12, ge=1, le=100, description="Карточек на странице (не больше 100)", examples=[12]),
     user_id: int | None = Depends(get_optional_user_id),
     service: CityApiService = Depends(get_service),
 ):
-    return await service.list_published(user_id, lat_max)
+    return await service.list_published(user_id, lat_max, page, limit)
 
 
 @router.get(

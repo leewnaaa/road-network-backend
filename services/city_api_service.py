@@ -7,7 +7,7 @@ from models.city import City
 from repositories.city_repository import CityRepository
 from repositories.like_repository import LikeRepository
 from schemas.city import (
-    CityCardOut, CityFeedOut, CityOut, CityPublishIn, LikeOut,
+    CityCardOut, CityFeedOut, CityOut, CityPageOut, CityPublishIn, LikeOut,
 )
 from services.storage_service import StorageService
 
@@ -50,13 +50,20 @@ class CityApiService:
         return CityFeedOut.from_city(city, likes_count, user_id, liked_by_me=int(liked))
 
     async def list_published(
-        self, user_id: int | None, lat_max: float | None
-    ) -> list[CityCardOut]:
-        cities = await self.cities.get_published_filtered(
-            lat_max=lat_max
+        self, user_id: int | None, lat_max: float | None, page: int, limit: int
+    ) -> CityPageOut:
+        offset = (page - 1) * limit
+        cities, total = await self.cities.get_published_filtered(
+            lat_max=lat_max, limit=limit, offset=offset
         )
+        # лайки считаются только для карточек текущей страницы
         likes_map = await self.likes.count_map([c.id for c in cities])
-        return [CityCardOut.from_city(c, likes_map.get(c.id, 0), user_id) for c in cities]
+        return CityPageOut(
+            total=total,
+            page=page,
+            limit=limit,
+            data=[CityCardOut.from_city(c, likes_map.get(c.id, 0), user_id) for c in cities],
+        )
 
     async def get_feed(self, user_id: int | None, city_id: int | None, next_: bool) -> CityFeedOut:
         if city_id is None:

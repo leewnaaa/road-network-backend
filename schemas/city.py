@@ -71,6 +71,14 @@ class CityCardOut(BaseModel):
         )
 
 
+class CityPageOut(BaseModel):
+    """Страница списка услуг: общее число найденных и карточки текущей страницы."""
+    total: int = Field(description="Сколько всего услуг подходит под фильтр")
+    page: int = Field(description="Номер текущей страницы, с 1")
+    limit: int = Field(description="Сколько карточек на странице")
+    data: list[CityCardOut]
+
+
 class CityFeedOut(CityCardOut):
     liked_by_me: Literal[0, 1] = Field(description="1, если текущий пользователь лайкнул услугу (для гостя всегда 0)")
 

@@ -61,7 +61,8 @@ class CityService:
 
     # ---------- Плитка ----------
     async def get_grid_entries(self, lat_max: float | None) -> list[dict]:
-        cities = await self.cities.get_published_filtered(lat_max=lat_max)
+        # старый HTML-интерфейс: после сида в БД >100 000 городов, показываем первые 100
+        cities, _ = await self.cities.get_published_filtered(lat_max=lat_max, limit=100)
         likes_map = await self.likes.count_map([c.id for c in cities])
         return [
             self._serialize(self._with_media_defaults(c), likes_map.get(c.id, 0))
