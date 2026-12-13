@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     SESSION_COOKIE_NAME: str = "session_id"
     COOKIE_SECURE: bool = False                  # True при работе по HTTPS
 
+    # --- Лента в Redis (доп. задание): у каждого посетителя своя кука и своя сотня карточек ---
+    FEED_COOKIE_NAME: str = "feed_id"
+    FEED_SIZE: int = 100
+
     @property
     def DATABASE_URL(self) -> str:
         return f"postgresql+asyncpg://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"

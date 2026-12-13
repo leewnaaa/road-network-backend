@@ -83,6 +83,14 @@ class CityFeedOut(CityCardOut):
     liked_by_me: Literal[0, 1] = Field(description="1, если текущий пользователь лайкнул услугу (для гостя всегда 0)")
 
 
+class CityFeedItemOut(CityFeedOut):
+    """Карточка ленты из Redis: город + его порядковый номер в текущей подборке."""
+    position: int = Field(description="Порядковый номер карточки в подборке, с 1")
+    batch_size: int = Field(description="Сколько карточек в подборке (100)")
+    batch: int = Field(description="Номер подборки: после просмотра 100 карточек формируется следующая")
+    feed_id: str = Field(description="Идентификатор ленты; ключ в Redis — feed:<feed_id>")
+
+
 class LikeOut(BaseModel):
     city_id: int
     like: Literal[0, 1]

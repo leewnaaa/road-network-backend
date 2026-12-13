@@ -1,13 +1,18 @@
-from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.config import settings
 from core.current_user import get_current_user_id, get_optional_user_id
+from core.redis_client import get_redis
 from db.session import get_db
 from schemas.city import (
-    CityCardOut, CityFeedOut, CityOut, CityPageOut, CityPublishIn, LikeIn, LikeOut,
+    CityCardOut, CityFeedItemOut, CityFeedOut, CityOut, CityPageOut, CityPublishIn, LikeIn, LikeOut,
 )
 from schemas.common import ErrorOut
+from repositories.city_repository import CityRepository
 from services.city_api_service import CityApiService
+from services.feed_service import FeedService
 
 router = APIRouter(prefix="/api/cities", tags=["Услуги (города)"])
 
@@ -44,37 +49,102 @@ async def list_cities(
     return await service.list_published(user_id, lat_max, page, limit)
 
 
+# ---------- Лента в Redis: 100 случайных карточек на посетителя ----------
+
+def get_feed_service(
+    db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
+) -> FeedService:
+    return FeedService(redis, CityRepository(db))
+
+
+def _feed_id(request: Request, response: Response) -> str:
+    """id ленты из куки; если куки нет (новый гость) — выдаём новую."""
+    feed_id = request.cookies.get(settings.FEED_COOKIE_NAME)
+    if not feed_id:
+        feed_id = FeedService.new_feed_id()
+    response.set_cookie(
+        key=settings.FEED_COOKIE_NAME,
+        value=feed_id,
+        max_age=settings.SESSION_TTL_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=settings.COOKIE_SECURE,
+        path="/",
+    )
+    return feed_id
+
+
+FEED_DESCRIPTION = (
+    "Публичный метод (гость и авторизованный пользователь). При первом обращении посетитель получает "
+    "куку `feed_id`, а в Redis формируется лента из 100 случайных неповторяющихся опубликованных услуг "
+    "(`feed:<feed_id>`). Ответ — текущая карточка и её порядковый номер `position` в подборке `batch`."
+)
+
+
 @router.get(
     "/feed",
-    response_model=CityFeedOut,
-    summary="Лента без id (самая новая)",
-    description="Публичный метод. Возвращает самую недавно опубликованную услугу.",
+    response_model=CityFeedItemOut,
+    summary="Лента из Redis: текущая карточка",
+    description=FEED_DESCRIPTION + " Вызывается при загрузке приложения.",
     responses=R404,
 )
-async def feed_first(
+async def feed_current(
+    feed_id: str = Depends(_feed_id),
     user_id: int | None = Depends(get_optional_user_id),
+    feed: FeedService = Depends(get_feed_service),
     service: CityApiService = Depends(get_service),
 ):
-    return await service.get_feed(user_id, None, False)
+    return await service.get_feed_item(feed, feed_id, user_id)
+
+
+@router.post(
+    "/feed/next",
+    response_model=CityFeedItemOut,
+    summary="Лента из Redis: следующая карточка",
+    description=FEED_DESCRIPTION + " После 100-й карточки формируется новая сотня, которой посетитель ещё не видел.",
+    responses=R404,
+)
+async def feed_next(
+    feed_id: str = Depends(_feed_id),
+    user_id: int | None = Depends(get_optional_user_id),
+    feed: FeedService = Depends(get_feed_service),
+    service: CityApiService = Depends(get_service),
+):
+    await feed.move(feed_id, +1)
+    return await service.get_feed_item(feed, feed_id, user_id)
+
+
+@router.post(
+    "/feed/prev",
+    response_model=CityFeedItemOut,
+    summary="Лента из Redis: предыдущая карточка",
+    description=FEED_DESCRIPTION + " На первой карточке подборки остаётся на ней.",
+    responses=R404,
+)
+async def feed_prev(
+    feed_id: str = Depends(_feed_id),
+    user_id: int | None = Depends(get_optional_user_id),
+    feed: FeedService = Depends(get_feed_service),
+    service: CityApiService = Depends(get_service),
+):
+    await feed.move(feed_id, -1)
+    return await service.get_feed_item(feed, feed_id, user_id)
 
 
 @router.get(
     "/feed/{city_id}",
     response_model=CityFeedOut,
-    summary="Лента по id (?next=true даёт следующую)",
-    description=(
-        "Публичный метод. Без параметра возвращает услугу с указанным id; "
-        "с `next=true` — следующую по ленте (опубликованную раньше), после последней — снова самую новую."
-    ),
+    summary="Услуга по id (открыть город из плитки)",
+    description="Публичный метод. Возвращает опубликованную услугу с указанным id. Ленту в Redis не меняет.",
     responses=R404,
 )
 async def feed_by_id(
     city_id: int,
-    next_: bool = Query(False, alias="next", description="Вернуть следующую услугу вместо указанной"),
     user_id: int | None = Depends(get_optional_user_id),
     service: CityApiService = Depends(get_service),
 ):
-    return await service.get_feed(user_id, city_id, next_)
+    return await service.get_feed(user_id, city_id, False)
 
 
 # ---------- Методы создателя: нужна авторизация ----------

@@ -7,8 +7,9 @@ from models.city import City
 from repositories.city_repository import CityRepository
 from repositories.like_repository import LikeRepository
 from schemas.city import (
-    CityCardOut, CityFeedOut, CityOut, CityPageOut, CityPublishIn, LikeOut,
+    CityCardOut, CityFeedItemOut, CityFeedOut, CityOut, CityPageOut, CityPublishIn, LikeOut,
 )
+from services.feed_service import FeedService
 from services.storage_service import StorageService
 
 ALLOWED_TRANSITIONS: dict[str, set[str]] = {
@@ -81,6 +82,24 @@ class CityApiService:
             raise HTTPException(404, "Опубликованных услуг пока нет")
         return await self._feed_out(city, user_id)
 
+
+    # ---------- Лента в Redis (доп. задание) ----------
+
+    async def get_feed_item(self, feed: FeedService, feed_id: str, user_id: int | None) -> CityFeedItemOut:
+        """Текущая карточка ленты посетителя. Удалённые с момента формирования города пропускаются."""
+        for _ in range(feed.size + 1):
+            item = await feed.current(feed_id)
+            if item is None:
+                raise HTTPException(404, "Опубликованных услуг пока нет")
+            city_id, position, batch, batch_size = item
+            city = await self.cities.get_by_id(city_id)
+            if city is not None and city.status == "published":
+                out = await self._feed_out(city, user_id)
+                return CityFeedItemOut(
+                    **out.model_dump(), position=position, batch=batch, batch_size=batch_size, feed_id=feed_id,
+                )
+            await feed.move(feed_id, +1)
+        raise HTTPException(404, "Опубликованных услуг пока нет")
 
     async def get_draft(self, user_id: int) -> CityOut:
         draft = await self.cities.get_draft(user_id)

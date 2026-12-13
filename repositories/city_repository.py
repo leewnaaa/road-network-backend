@@ -29,6 +29,14 @@ class CityRepository:
         )
         return list(result.scalars().all()), total or 0
 
+    async def get_random_published_ids(self, limit: int, exclude: set[int]) -> list[int]:
+        """Случайные неповторяющиеся id опубликованных городов, кроме уже показанных."""
+        stmt = select(City.id).where(City.status == "published")
+        if exclude:
+            stmt = stmt.where(City.id.not_in(exclude))
+        result = await self.db.execute(stmt.order_by(func.random()).limit(limit))
+        return list(result.scalars().all())
+
     async def get_draft(self, user_id: int) -> City | None:
         result = await self.db.execute(
             select(City)
